@@ -9,6 +9,7 @@
 import { workerReady } from './config.js';
 import { state, activeCity } from './state.js';
 import { escHtml, timeAgo } from './utils.js';
+import { listNames } from './posture.js';
 
 // Source → tone class for the tag chip.
 const SOURCE_TONE = {
@@ -19,12 +20,6 @@ const SOURCE_TONE = {
   Meteorología: 'weather',
   SHOA: 'tsunami',
 };
-
-/** "A, B and C" from a list of names. */
-function listNames(names) {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
 
 export function renderFeed() {
   const city = activeCity();
@@ -49,14 +44,20 @@ export function renderFeed() {
     `;
   }
 
-  if (s.status === 'loading' && !s.items.length) {
-    return Array.from({ length: 3 }, () =>
+  if (!s.updated && s.status === 'error') {
+    return `<p class="panel-error">Official notices are unavailable right now, so this panel cannot say there are none. Check ${escHtml(listNames(authorities))} directly, or press Sync to try again.</p>`;
+  }
+
+  if (!s.updated) {
+    return `<p class="panel-empty" role="status">Checking official notices…</p>` + Array.from({ length: 3 }, () =>
       `<div class="skeleton" style="height:52px;border-radius:10px;margin-bottom:10px"></div>`
     ).join('');
   }
 
   if (!s.items.length) {
-    return `<p class="panel-empty">No official notices in the current window. Quiet is good.</p>`;
+    return s.status === 'ok'
+      ? `<p class="panel-empty">No notices in the latest answer from ${escHtml(listNames(authorities))}.</p>`
+      : `<p class="panel-error">No notices came through, and not every authority is confirmed to have answered. Check ${escHtml(listNames(authorities))} directly.</p>`;
   }
 
   return `

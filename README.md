@@ -30,7 +30,7 @@ Live earthquake, weather, air-quality and metro watch for Santiago de Chile, swi
 
 ## Overview
 
-Radar puts everything a Santiago resident watches during a shaky, smoggy, transit-dependent day on one tactical board: recent earthquakes plotted on a proximity radar, the week's weather with an air-quality read, and live Metro line status. A single posture ribbon up top tells you at a glance whether the day is nominal, elevated, or critical.
+Radar puts everything a Santiago resident watches during a shaky, smoggy, transit-dependent day on one tactical board: recent earthquakes plotted on a proximity radar, the week's weather with an air-quality read, and live Metro line status. A single posture ribbon up top tells you at a glance whether anything notable is known, and names any source that has not answered.
 
 Santiago de Chile is the default board. The city selector in the command bar re-centres everything on Bogotá, Lima, Mexico City or Buenos Aires: the global sources (USGS, Open-Meteo) follow the city, the clock and every timestamp switch to its zone, and the panels that depend on a local feed say plainly when that feed is not wired for the city you picked rather than showing another city's data.
 
@@ -44,9 +44,9 @@ Santiago de Chile is the default board. The city selector in the command bar re-
 - **Seismic watch** -- USGS events within the city's radius (650 km; 1,100 km for Buenos Aires, whose seismicity sits in the Andes), ranked by recency, with a Dragon Radar proximity plot, a derived summary (nearest, strongest, 24h count), a "felt in the city" verdict per event, and a magnitude filter from 2.5 to 5.5
 - **Weather** -- current conditions, feels-like, wind, humidity, and a 7-day forecast with a plain-language outlook line and the day's air-quality index, all in the city's own time zone
 - **Metro lines** -- the city's metro or subte as a line board: live status for Metro de Santiago through the Worker, reference lines for Lima, Mexico City and Buenos Aires, and an honest no-metro note for Bogotá
-- **Official alerts** -- for Santiago, an aggregated stream of CSN seismology, SENAPRED emergency, and Meteorología bulletins; other cities name their authorities until a feed is wired
-- **Posture ribbon** -- one escalating readout that folds seismic and transit signals into a single situational level
-- **Runs keyless** -- earthquakes and weather work with no tokens for every city; the Worker only enriches Santiago with local tremors, Metro, and alerts
+- **Official notices** -- names and links each city's authorities; no city has a live notice feed wired yet, and the board says so
+- **Posture ribbon** -- one escalating readout that folds seismic and transit signals into a single level, and withholds the all-clear while any source is loading, stale or unreachable
+- **Runs keyless** -- earthquakes and weather work with no tokens for every city; the Worker only enriches Santiago with local tremors and Metro status
 
 ---
 
@@ -58,13 +58,12 @@ Santiago de Chile is the default board. The city selector in the command bar re-
 | Open-Meteo | client-side | Current + 7-day forecast, air quality |
 | CSN (sismologia.cl) | Worker | Smaller local tremors USGS omits |
 | metro.cl | Worker | Metro line service status |
-| CSN / SENAPRED / Meteorología | Worker | Official alert bulletins |
 
 ### Availability by city
 
 | City | Earthquakes | Weather + air | Metro status | Official alerts |
 |---|---|---|---|---|
-| Santiago de Chile (default) | USGS + CSN | Open-Meteo | metro.cl, live | CSN, SENAPRED, Meteorología |
+| Santiago de Chile (default) | USGS + CSN | Open-Meteo | metro.cl, live | CSN, SENAPRED, Meteorología (not wired) |
 | Bogotá | USGS | Open-Meteo | no metro in service | not wired (SGC, UNGRD, IDEAM) |
 | Lima | USGS | Open-Meteo | lines for reference | not wired (IGP, INDECI, SENAMHI) |
 | Mexico City | USGS | Open-Meteo | lines for reference | not wired (SSN, CENAPRED, SMN) |
@@ -72,7 +71,7 @@ Santiago de Chile is the default board. The city selector in the command bar re-
 
 The client only asks the Worker for sources a city's table entry declares live, and the Worker answers `supported: false` for any city it has no handler for, so a city never receives another city's data. Adding a city is one entry in `CITIES` (`js/config.js`); wiring a local feed is one handler in the Worker plus the matching `live` flag.
 
-No secret keys are required. The frontend degrades gracefully: if the Worker is offline, USGS and Open-Meteo still fill the board, and the Metro and alert panels show a clear "unreachable" state.
+No secret keys are required. The frontend degrades gracefully: if the Worker is offline, USGS and Open-Meteo still fill the board, and the Metro panel shows a clear "unreachable" state.
 
 ---
 
@@ -102,7 +101,7 @@ The Worker is optional for local work. To run it too:
 cd worker && npx wrangler dev
 ```
 
-Point `WORKER_URL` in `js/config.js` at the dev Worker (or the deployed URL) to enable the Metro, local-tremor, and alert panels for Santiago.
+Point `WORKER_URL` in `js/config.js` at the dev Worker (or the deployed URL) to enable the Metro and local-tremor panels for Santiago.
 
 ---
 

@@ -39,6 +39,8 @@ function corsHeaders(request) {
   };
 }
 
+import { catalogueUrl, parseCatalogue } from './csn.js';
+
 export default {
   async fetch(request) {
     if (request.method === 'OPTIONS') {
@@ -67,7 +69,8 @@ export default {
       return json({ ...(await handler()), city, supported: true }, 200, request);
     } catch {
       // Never blank the board: return an empty-but-valid payload.
-      return json({ ...emptyPayload(kind), city, supported: true }, 200, request);
+      // `error` keeps "could not read" apart from "nothing to report".
+      return json({ ...emptyPayload(kind), city, supported: true, error: 'unreachable' }, 200, request);
     }
   },
 };
@@ -98,43 +101,16 @@ async function getText(url) {
 }
 
 // ── Quakes: Chilean CSN (Centro Sismológico Nacional) ──────
-// CSN publishes recent events at sismologia.cl. The public listing
-// is HTML; we parse the tabular rows. Values that don't parse are
-// dropped rather than guessed.
+// Reads the UTC day catalogues that cover the last 24h (csn.js).
 async function getQuakesCSN() {
-  const html = await getText('https://www.sismologia.cl/');
-  const items = [];
-
-  // Rows look like: <a href="/events/.../..">2026-07-15 14:03:22</a> ...
-  // Fecha Local | Latitud | Longitud | Profundidad | Magnitud | Ref
-  const rowRe = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
-  let m;
-  while ((m = rowRe.exec(html)) && items.length < 40) {
-    const cells = [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) =>
-      c[1].replace(/<[^>]+>/g, '').trim()
-    );
-    if (cells.length < 5) continue;
-
-    // Heuristic column detection: find a lat, lon, depth (km), mag.
-    const nums = cells.map((c) => parseFloat(c.replace(',', '.')));
-    const dateStr = cells.find((c) => /\d{4}-\d{2}-\d{2}/.test(c));
-    const time = dateStr ? Date.parse(dateStr.replace(' ', 'T') + '-04:00') : NaN;
-    const lat = nums.find((n) => n < 0 && n > -60);
-    const mag = nums.find((n) => n >= 1 && n <= 9.9);
-    const ref = cells.find((c) => /[A-Za-z]{3,}/.test(c) && !/\d{4}-/.test(c));
-
-    if (!Number.isFinite(time) || !Number.isFinite(mag)) continue;
-    items.push({
-      id: `csn-${time}`,
-      mag,
-      place: ref || 'Chile',
-      time,
-      depth: nums.find((n) => n > 0 && n < 700) || 0,
-      lat: lat || 0,
-      lon: nums.find((n) => n < -60 && n > -80) || 0,
-      url: 'https://www.sismologia.cl/',
-    });
-  }
+  const now = Date.now();
+  const days = [now, now - 86400000].map(catalogueUrl);
+  const pages = await Promise.allSettled(days.map(getText));
+  const items = pages
+    .filter((p) => p.status === 'fulfilled')
+    .flatMap((p) => parseCatalogue(p.value));
+  // Chile always has events: no rows at all means the page changed.
+  if (!items.length) throw new Error('CSN: nothing readable');
   return { items };
 }
 
@@ -210,11 +186,19 @@ async function getFeedChile() {
     .sort((a, b) => b.time - a.time)
     .slice(0, 15);
 
-  return { items };
+  // Name the silent sources: an empty feed only means "no notices" when
+  // every authority answered.
+  const failed = sources
+    .filter((_, i) => results[i].status !== 'fulfilled')
+    .map((s) => s.name);
+  if (failed.length === sources.length) throw new Error('no alert source answered');
+  return { items, failed };
 }
 
 async function parseRss(source) {
   const xml = await getText(source.url);
+  // An error page served with a 200 is not a quiet feed.
+  if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(xml)) throw new Error(`${source.name}: not a feed`);
   const items = [];
   const itemRe = /<item[^>]*>([\s\S]*?)<\/item>|<entry[^>]*>([\s\S]*?)<\/entry>/gi;
   let m;

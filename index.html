@@ -94,7 +94,11 @@
   </header>
 
   <!-- Posture ribbon: the single-glance status readout -->
-  <div class="posture" id="posture" data-level="nominal" role="status" aria-live="polite"></div>
+  <div class="posture" id="posture" data-level="checking" role="status" aria-live="polite">
+    <span class="posture__badge">CHECKING</span>
+    <span class="posture__line">Checking live sources. Nothing is confirmed yet.</span>
+  </div>
+  <p class="posture-limits" id="official">Radar is not an emergency service and can be late or wrong. In an emergency, follow official instructions.</p>
 
   <main id="main">
     <div class="board">
@@ -114,7 +118,7 @@
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v5h-5"/></svg>
             Sync
           </button>
-          <span class="sync-stamp" id="syncStamp">not synced</span>
+          <span class="sync-stamp" id="syncStamp">not checked yet</span>
         </div>
       </div>
 

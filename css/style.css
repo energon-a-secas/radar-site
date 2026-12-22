@@ -700,10 +700,17 @@ body::before {
 .posture__line {
   color: var(--text-secondary);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: pretty;
 }
+/* The limits sit beside the readout, not only in the footer. */
+.posture-limits {
+  margin: 0;
+  padding: 8px var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.posture-limits a { color: inherit; text-underline-offset: 3px; }
+.posture-limits a:hover { color: #fff; }
 .posture__stat {
   margin-left: auto;
   font-family: var(--mono);
@@ -716,7 +723,10 @@ body::before {
 /* Same reseat when the NeoKeys H toggle removes the bar entirely; the kit
    owns html[data-chrome] and its pre-paint guard can set it before load. */
 html[data-chrome="off"] .posture { top: 0; }
-.posture[data-level="nominal"]  .posture__badge { color: var(--ok);   background: color-mix(in srgb, var(--ok) 12%, transparent);   border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+.posture[data-level="quiet"]    .posture__badge { color: var(--ok);   background: color-mix(in srgb, var(--ok) 12%, transparent);   border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+.posture[data-level="checking"] .posture__badge,
+.posture[data-level="unknown"]  .posture__badge { color: var(--text-secondary); background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.28); }
+.posture[data-level="partial"]  .posture__badge { color: var(--warn); background: transparent; border-color: color-mix(in srgb, var(--warn) 45%, transparent); border-style: dashed; }
 .posture[data-level="elevated"] .posture__badge { color: var(--warn); background: color-mix(in srgb, var(--warn) 13%, transparent); border-color: color-mix(in srgb, var(--warn) 38%, transparent); }
 .posture[data-level="critical"] .posture__badge { color: var(--crit); background: color-mix(in srgb, var(--crit) 15%, transparent); border-color: color-mix(in srgb, var(--crit) 42%, transparent); }
 

@@ -13,6 +13,7 @@
 import {
   usgsQuery, weatherUrl, airUrl, WORKER_URL, workerReady,
 } from './config.js';
+import { fromCity } from './utils.js';
 
 const TIMEOUT_MS = 9000;
 
@@ -58,7 +59,12 @@ export async function fetchQuakes(city) {
   if (workerReady() && city.localNetwork) {
     try {
       const local = await workerPost('/quakes', city);
-      const rows = (local.items || []).map((r) => normalizeLocal(r, city.localNetwork));
+      // The network lists the whole country and is never empty, so no rows
+      // at all means it could not be read, not that nothing happened.
+      if (local.error || !local.items?.length) throw new Error('no local reading');
+      const rows = local.items
+        .map((r) => normalizeLocal(r, city.localNetwork))
+        .filter((q) => fromCity(q.lat, q.lon, city).km <= city.radiusKm);
       // Merge, de-duplicating events within ~2 min and 0.4 mag.
       for (const q of rows) {
         const dup = out.items.some(
@@ -67,7 +73,10 @@ export async function fetchQuakes(city) {
         if (!dup) out.items.push(q);
       }
       out.sources.push(city.localNetwork);
-    } catch { /* Worker or local network down; USGS still carries the panel */ }
+    } catch {
+      // USGS still carries the panel, but the reading is incomplete.
+      out.error = out.error || `${city.localNetwork} unreachable`;
+    }
   }
 
   out.items.sort((a, b) => b.time - a.time);
@@ -200,7 +209,12 @@ export async function fetchFeed(city) {
   }
   try {
     const f = await workerPost('/feed', city);
-    return { items: f.items || [], error: null, live: true };
+    if (f.error) throw new Error(f.error);
+    // The Worker lists the authorities that did not answer in `failed`.
+    // Without that list an empty feed proves nothing, so it is incomplete.
+    const failed = Array.isArray(f.failed) ? f.failed : null;
+    const complete = failed ? failed.length === 0 : false;
+    return { items: f.items || [], failed: failed || [], complete, error: null, live: true };
   } catch {
     return { items: [], error: 'Alert feed unreachable', live: true };
   }

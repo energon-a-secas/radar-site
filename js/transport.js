@@ -62,9 +62,9 @@ function sourceLine(transit, reference) {
   }
   const t = state.transport;
   if (t.source && t.lines?.length) {
-    return `Live from ${escHtml(t.source)} &middot; ${timeAgo(t.updated)}`;
+    return `${t.status === 'error' ? 'Last reading' : 'Live'} from ${escHtml(t.source)} &middot; ${timeAgo(t.updated)}`;
   }
-  if (t.status === 'loading' || t.status === 'idle') {
+  if (!t.updated && t.status !== 'error') {
     return `Checking ${escHtml(transit.name)} status…`;
   }
   return `${escHtml(transit.name)} status feed unreachable right now. Lines shown for reference.`;

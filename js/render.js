@@ -5,66 +5,69 @@
 // slow source never blocks the rest of the board.
 
 import { state, activeCity } from './state.js';
-import { $, cityTime, timeAgo } from './utils.js';
+import { $, cityTime, timeAgo, escHtml } from './utils.js';
+import { computePosture, sliceHealth } from './posture.js';
 import { renderQuakes, strongest24h, quakes24h, lastFelt24h } from './quakes.js';
 import { syncSweepPhase } from './radar.js';
 import { renderWeather } from './weather.js';
 import { renderTransport, transportRank, disruptedCount } from './transport.js';
 import { renderFeed } from './feed.js';
 
-// Overall posture: the single readout a commander glances at first.
-// Escalates on strong recent quakes or closed metro lines.
-function computePosture() {
-  const city = activeCity();
-  const strong = strongest24h();
-  const felt = lastFelt24h();
-  const tRank = transportRank();
-  let level = 'nominal';
-
-  const bigMag = strong ? strong.mag : 0;
-  // A quake actually felt in the city escalates on its own — that's the
-  // signal a resident cares about, not just a distant peak magnitude.
-  if (bigMag >= 5.5 || tRank >= 2 || (felt && felt.mag >= 5)) {
-    level = 'critical';
-  } else if (bigMag >= 4.5 || tRank >= 1 || felt) {
-    level = 'elevated';
-  }
-
-  const bits = [];
-  if (felt) {
-    bits.push(`M${felt.mag.toFixed(1)} felt in ${city.short} ${timeAgo(felt.time)}`);
-  } else if (strong) {
-    bits.push(`Peak M${strong.mag.toFixed(1)} in 24h`);
-  }
-  const dc = disruptedCount();
-  if (dc > 0) {
-    const noun = city.transit?.label === 'Subte lines' ? 'Subte' : 'Metro';
-    bits.push(`${dc} ${noun} line${dc > 1 ? 's' : ''} affected`);
-  }
-  const line = bits.length ? bits.join(' · ') : 'All systems nominal';
-
-  return { level, line };
-}
-
 const POSTURE_LABEL = {
-  nominal: 'NOMINAL',
+  checking: 'CHECKING',
+  unknown: 'UNKNOWN',
+  partial: 'PARTIAL',
+  quiet: 'NOTHING NOTABLE',
   elevated: 'ELEVATED',
   critical: 'CRITICAL',
 };
+
+/** The active city's readings, folded into one level by posture.js. */
+function currentPosture() {
+  const city = activeCity();
+  const felt = lastFelt24h();
+  return computePosture(city, state, {
+    strong: strongest24h(),
+    felt,
+    feltAgo: felt ? timeAgo(felt.time) : '',
+    transitRank: transportRank(),
+    disrupted: disruptedCount(),
+    transitNoun: city.transit?.label === 'Subte lines' ? 'Subte' : 'Metro',
+  });
+}
+
+/** Event count, or a dash until the seismic feed has answered once. */
+function quakeStat() {
+  if (!state.quakes.updated) return 'quakes / 24h: not known yet';
+  const n = quakes24h();
+  return `${n} quake${n === 1 ? '' : 's'} / 24h`;
+}
 
 /** Update the posture ribbon in place. */
 export function renderPosture() {
   const el = $('posture');
   if (!el) return;
-  const p = computePosture();
+  const p = currentPosture();
   el.dataset.level = p.level;
   el.innerHTML = `
     <span class="posture__badge">
       <span class="posture__pulse" aria-hidden="true"></span>${POSTURE_LABEL[p.level]}
     </span>
-    <span class="posture__line">${p.line}</span>
-    <span class="posture__stat">${quakes24h()} events / 24h</span>
+    <span class="posture__line">${escHtml(p.line)}</span>
+    <span class="posture__stat">${quakeStat()}</span>
   `;
+  renderOfficial();
+}
+
+/** The limits note beside the readout, with the city's own authorities. */
+function renderOfficial() {
+  const el = $('official');
+  const city = activeCity();
+  if (!el || el.dataset.city === city.id) return;
+  el.dataset.city = city.id;
+  const links = (city.official || []).map((o) =>
+    `<a href="${escHtml(o.url)}" target="_blank" rel="noopener noreferrer">${escHtml(o.name)}</a>`);
+  el.innerHTML = `Radar is not an emergency service and can be late or wrong. In an emergency, follow official instructions${links.length ? `: ${links.join(', ')}` : ''}.`;
 }
 
 /** Everything outside the panels that names the city: document title,
@@ -93,16 +96,20 @@ function paintPanel(id, html, slice) {
   }
   const meta = $(`${id}-meta`);
   if (meta) {
-    if (slice?.status === 'error') {
-      meta.textContent = 'stale';
-      meta.dataset.tone = 'error';
-    } else if (slice?.updated) {
-      meta.textContent = timeAgo(slice.updated);
-      meta.dataset.tone = 'ok';
-    } else {
-      meta.textContent = '';
-      meta.dataset.tone = 'idle';
-    }
+    const health = sliceHealth(slice);
+    const ago = slice?.updated ? timeAgo(slice.updated) : '';
+    const [text, tone] = {
+      checking: ['checking…', 'idle'],
+      fresh: [ago, 'ok'],
+      partial: [`incomplete · ${ago}`, 'error'],
+      stale: [`out of date · ${ago}`, 'error'],
+      unavailable: ['unavailable', 'error'],
+    }[health];
+    // A panel with no live source has nothing to be fresh or late.
+    const wired = id === 'transport' ? activeCity().transit?.live
+      : id === 'feed' ? activeCity().alerts?.live : true;
+    meta.textContent = wired ? text : 'not covered';
+    meta.dataset.tone = wired ? tone : 'idle';
   }
 }
 
@@ -143,5 +150,5 @@ export function updateClock() {
 /** Sync button label + last-sync stamp. */
 export function updateSyncLabel() {
   const el = $('syncStamp');
-  if (el) el.textContent = state.lastSync ? `synced ${timeAgo(state.lastSync)}` : 'not synced';
+  if (el) el.textContent = state.lastSync ? `checked ${timeAgo(state.lastSync)}` : 'not checked yet';
 }
