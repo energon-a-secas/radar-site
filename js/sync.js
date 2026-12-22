@@ -11,6 +11,7 @@ import { state, save, activeCity } from './state.js';
 import { fetchQuakes, fetchWeather, fetchAir, fetchTransport, fetchFeed } from './api.js';
 import { renderPanel, updateSyncLabel } from './render.js';
 import { showToast } from './utils.js';
+import { listNames, watchedFeeds } from './posture.js';
 
 // The run currently in flight: { city } identity, or null when idle.
 let active = null;
@@ -29,39 +30,30 @@ export async function syncAll({ toast = false } = {}) {
     (async () => {
       const res = await fetchQuakes(city);
       if (!live()) return;
-      state.quakes.items = res.items;
-      state.quakes.status = res.error && !res.items.length ? 'error' : 'ok';
-      state.quakes.updated = Date.now();
-      renderPanel('quakes');
+      // Only a source that answered may replace what is on the board: a
+      // failed refresh keeps the last reading and marks it out of date.
+      if (res.sources.length) settle('quakes', { items: res.items }, res.error ? 'partial' : 'ok');
+      else fail('quakes');
     })(),
     (async () => {
       const [wx, air] = await Promise.all([fetchWeather(city), fetchAir(city)]);
       if (!live()) return;
-      state.weather.current = wx.current;
-      state.weather.daily = wx.daily;
-      state.weather.hourly = wx.hourly;
-      state.weather.air = air;
-      state.weather.status = wx.error && !wx.current ? 'error' : 'ok';
-      state.weather.updated = Date.now();
-      renderPanel('weather');
+      if (wx.current) {
+        settle('weather', { current: wx.current, daily: wx.daily, hourly: wx.hourly, air });
+      } else fail('weather');
     })(),
     (async () => {
       const t = await fetchTransport(city);
       if (!live()) return;
-      state.transport.lines = t.lines;
-      state.transport.notes = t.notes;
-      state.transport.source = t.source;
-      state.transport.status = t.error ? 'error' : 'ok';
-      state.transport.updated = Date.now();
-      renderPanel('transport');
+      // An answer with no lines in it is not a status report.
+      if (t.error || (t.live && !t.lines.length)) fail('transport');
+      else settle('transport', { lines: t.lines, notes: t.notes, source: t.source });
     })(),
     (async () => {
       const f = await fetchFeed(city);
       if (!live()) return;
-      state.feed.items = f.items;
-      state.feed.status = f.error ? 'error' : 'ok';
-      state.feed.updated = Date.now();
-      renderPanel('feed');
+      if (f.error) fail('feed');
+      else settle('feed', { items: f.items, failed: f.failed }, f.complete ? 'ok' : 'partial');
     })(),
   ];
 
@@ -71,12 +63,28 @@ export async function syncAll({ toast = false } = {}) {
   save(state);
   updateSyncLabel();
   active = null;
-  if (toast) showToast(`${city.short} board synced`);
+  if (toast) {
+    const down = watchedFeeds(city).filter((f) => state[f.key].status === 'error');
+    showToast(down.length
+      ? `Could not reach: ${listNames(down.map((f) => f.label))}`
+      : `${city.short} board synced`);
+  }
+}
+
+function settle(key, data, status = 'ok') {
+  Object.assign(state[key], data, { status, updated: Date.now() });
+  renderPanel(key);
+}
+
+/** `updated` stays put: it dates the reading, not the attempt. */
+function fail(key) {
+  state[key].status = 'error';
+  renderPanel(key);
 }
 
 function markLoading() {
   for (const key of ['quakes', 'weather', 'transport', 'feed']) {
-    if (state[key].status === 'idle') {
+    if (!state[key].updated) {
       state[key].status = 'loading';
       renderPanel(key);
     }

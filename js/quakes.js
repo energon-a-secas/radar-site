@@ -44,9 +44,10 @@ export function lastFelt24h() {
 
 export function renderQuakes() {
   const s = state.quakes;
-  if (s.status === 'loading' && !s.items.length) return skeleton();
-  if (s.status === 'error' && !s.items.length) {
-    return errorState('Seismic feed unreachable. Retry from the sync button.');
+  if (!s.updated) {
+    return s.status === 'error'
+      ? errorState('Earthquake sources did not answer, so this panel cannot say whether anything happened. Press Sync to try again.')
+      : skeleton();
   }
 
   const list = filteredQuakes();
@@ -83,10 +84,13 @@ function renderTimeline(list) {
   const w = 300, h = 78;
   const padX = 6, padTop = 8, baseY = h - 16;
   const plotW = w - padX * 2;
-  const maxMag = Math.max(5, ...events.map((q) => q.mag));
+  const peak = Math.max(...events.map((q) => q.mag));
+  // The axis never tops out below M5, so a quiet day reads as low stems.
+  // That floor is a scale, not a reading: label with `peak`.
+  const axisMax = Math.max(5, peak);
 
   const x = (t) => padX + ((t - (now - span)) / span) * plotW;
-  const y = (mag) => baseY - (mag / maxMag) * (baseY - padTop);
+  const y = (mag) => baseY - (mag / axisMax) * (baseY - padTop);
 
   const stems = events.map((q) => {
     const band = magBand(q.mag);
@@ -111,7 +115,7 @@ function renderTimeline(list) {
     <div class="timeline" role="img" aria-label="Magnitude of events over the last 24 hours">
       <div class="timeline__head">
         <span class="timeline__title">24h activity</span>
-        <span class="timeline__scale">${events.length} events · peak M${maxMag.toFixed(1)}</span>
+        <span class="timeline__scale">${events.length} at M${state.minMag.toFixed(1)}+ · peak M${peak.toFixed(1)}</span>
       </div>
       <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none">
         <line x1="${padX}" y1="${baseY}" x2="${w - padX}" y2="${baseY}" class="tl-axis"/>
@@ -243,6 +247,7 @@ function renderRow(q) {
 
 function skeleton() {
   return `
+    <p class="panel-empty" role="status">Checking earthquake sources…</p>
     <div class="quake-headline skeleton-block">
       <div class="skeleton" style="width:76px;height:76px;border-radius:50%"></div>
       <div style="flex:1"><div class="skeleton" style="height:14px;width:60%;margin-bottom:10px"></div>

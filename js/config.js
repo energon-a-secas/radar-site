@@ -14,6 +14,7 @@
 //                 only; the whole field is null when the city has no metro
 //   alerts        official authorities behind the alert feed; `live` is
 //                 true only when the Worker aggregates them
+//   official      where to go in an emergency; linked beside the readout
 // Adding a city is one entry here: everything else reads the table.
 export const CITIES = {
   santiago: {
@@ -39,7 +40,10 @@ export const CITIES = {
         { id: 'L6',  name: 'Línea 6',  color: '#8d3f97' },
       ],
     },
-    alerts: { authorities: ['CSN', 'SENAPRED', 'Meteorología'], live: true },
+    // All three RSS feeds are gone (403, an HTML page, 404 on 2026-12-22),
+    // so the panel sends people to the authorities instead.
+    alerts: { authorities: ['CSN', 'SENAPRED', 'Meteorología'], live: false },
+    official: [{ name: 'SENAPRED', url: 'https://senapred.cl/' }, { name: 'CSN', url: 'https://www.sismologia.cl/' }],
   },
   bogota: {
     id: 'bogota',
@@ -53,6 +57,7 @@ export const CITIES = {
     transit: null,                           // no metro in service; TransMilenio is BRT
     transitNote: 'TransMilenio (BRT) publishes no status feed this board can read.',
     alerts: { authorities: ['SGC', 'UNGRD', 'IDEAM'], live: false },
+    official: [{ name: 'UNGRD', url: 'https://portal.gestiondelriesgo.gov.co/' }, { name: 'SGC', url: 'https://www.sgc.gov.co/' }],
   },
   lima: {
     id: 'lima',
@@ -73,6 +78,7 @@ export const CITIES = {
       ],
     },
     alerts: { authorities: ['IGP', 'INDECI', 'SENAMHI'], live: false },
+    official: [{ name: 'INDECI', url: 'https://www.gob.pe/indeci' }, { name: 'IGP', url: 'https://www.gob.pe/igp' }],
   },
   cdmx: {
     id: 'cdmx',
@@ -103,6 +109,7 @@ export const CITIES = {
       ],
     },
     alerts: { authorities: ['SSN', 'CENAPRED', 'SMN'], live: false },
+    official: [{ name: 'CENAPRED', url: 'https://www.gob.mx/cenapred' }, { name: 'SSN', url: 'http://www.ssn.unam.mx/' }],
   },
   'buenos-aires': {
     id: 'buenos-aires',
@@ -130,6 +137,7 @@ export const CITIES = {
       ],
     },
     alerts: { authorities: ['INPRES', 'SMN'], live: false },
+    official: [{ name: 'SINAGIR', url: 'https://www.argentina.gob.ar/sinagir' }, { name: 'INPRES', url: 'https://www.inpres.gob.ar/' }],
   },
 };
 
